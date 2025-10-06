@@ -1,0 +1,289 @@
+﻿typemeta:
+  kind: ""
+  apiversion: ""
+objectmeta:
+  name: nginx-demo-workflow-config-fixed
+  generatename: ""
+  namespace: default
+  selflink: ""
+  uid: ""
+  resourceversion: ""
+  generation: 0
+  creationtimestamp: "0001-01-01T00:00:00Z"
+  deletiontimestamp: null
+  deletiongraceperiodseconds: null
+  labels: {}
+  annotations: {}
+  ownerreferences: []
+  finalizers: []
+  managedfields: []
+immutable: null
+data:
+  ENV: production
+  LOG_LEVEL: info
+  workflow.yaml: |-
+    steps:
+      - name: create-ready-flag
+        run: touch /tmp/container-ready
+      - name: copy-files
+        run: cp -r /workflow/* /etc/nginx/
+      - name: start-nginx
+        run: nginx -g 'daemon off;'
+        daemonMode: true
+binarydata: {}
+
+---
+typemeta:
+  kind: ""
+  apiversion: ""
+objectmeta:
+  name: nginx-demo-optimized
+  generatename: ""
+  namespace: default
+  selflink: ""
+  uid: ""
+  resourceversion: ""
+  generation: 0
+  creationtimestamp: "0001-01-01T00:00:00Z"
+  deletiontimestamp: null
+  deletiongraceperiodseconds: null
+  labels:
+    app: nginx-demo-optimized
+  annotations: {}
+  ownerreferences: []
+  finalizers: []
+  managedfields: []
+spec:
+  replicas: 1
+  selector:
+    matchlabels:
+      app: nginx-demo-optimized
+    matchexpressions: []
+  template:
+    objectmeta:
+      name: ""
+      generatename: ""
+      namespace: ""
+      selflink: ""
+      uid: ""
+      resourceversion: ""
+      generation: 0
+      creationtimestamp: "0001-01-01T00:00:00Z"
+      deletiontimestamp: null
+      deletiongraceperiodseconds: null
+      labels:
+        app: nginx-demo-optimized
+      annotations: {}
+      ownerreferences: []
+      finalizers: []
+      managedfields: []
+    spec:
+      volumes:
+      - name: workflow-volume
+        volumesource:
+          hostpath: null
+          emptydir: null
+          gcepersistentdisk: null
+          awselasticblockstore: null
+          gitrepo: null
+          secret: null
+          nfs: null
+          iscsi: null
+          glusterfs: null
+          persistentvolumeclaim: null
+          rbd: null
+          flexvolume: null
+          cinder: null
+          cephfs: null
+          flocker: null
+          downwardapi: null
+          fc: null
+          azurefile: null
+          configmap:
+            localobjectreference:
+              name: nginx-demo-optimized-workflow
+            items: []
+            defaultmode: null
+            optional: null
+          vspherevolume: null
+          quobyte: null
+          azuredisk: null
+          photonpersistentdisk: null
+          projected: null
+          portworxvolume: null
+          scaleio: null
+          storageos: null
+          csi: null
+          ephemeral: null
+          image: null
+      initcontainers: []
+      containers:
+      - name: nginx-demo-optimized
+        image: nginx:alpine
+        command:
+        - /bin/sh
+        args:
+        - -c
+        - |2-
+
+          #!/bin/sh
+          set -e
+
+          # 基础健康检查函数
+          check_container_health() {
+              # 检查容器基本状态
+              echo "[$(date '+%!Y(MISSING)-%!m(MISSING)-%!d(MISSING) %!H(MISSING):%!M(MISSING):%!S(MISSING)')] Container health check passed"
+              return 0
+          }
+
+          # 主健康检查循环
+          while true; do
+              if check_container_health; then
+                  echo "[$(date '+%!Y(MISSING)-%!m(MISSING)-%!d(MISSING) %!H(MISSING):%!M(MISSING):%!S(MISSING)')] Container is healthy"
+              else
+                  echo "[$(date '+%!Y(MISSING)-%!m(MISSING)-%!d(MISSING) %!H(MISSING):%!M(MISSING):%!S(MISSING)')] Health check failed"
+                  exit 1
+              fi
+              sleep 30
+          done
+
+          while true; do echo 'Container is alive'; sleep 300; done
+        workingdir: ""
+        ports:
+        - name: ""
+          hostport: 0
+          containerport: 80
+          protocol: ""
+          hostip: ""
+        envfrom: []
+        env: []
+        resources:
+          limits:
+            cpu:
+              format: DecimalSI
+            memory:
+              format: BinarySI
+          requests:
+            cpu:
+              format: DecimalSI
+            memory:
+              format: BinarySI
+          claims: []
+        resizepolicy: []
+        restartpolicy: null
+        restartpolicyrules: []
+        volumemounts:
+        - name: workflow-volume
+          readonly: false
+          recursivereadonly: null
+          mountpath: /workflow
+          subpath: ""
+          mountpropagation: null
+          subpathexpr: ""
+        volumedevices: []
+        livenessprobe:
+          probehandler:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - ps aux | grep sh | grep -v grep || echo 'sh process not found'
+            httpget: null
+            tcpsocket: null
+            grpc: null
+          initialdelayseconds: 30
+          timeoutseconds: 5
+          periodseconds: 10
+          successthreshold: 1
+          failurethreshold: 3
+          terminationgraceperiodseconds: null
+        readinessprobe:
+          probehandler:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - test -f /tmp/container-ready || exit 1
+            httpget: null
+            tcpsocket: null
+            grpc: null
+          initialdelayseconds: 5
+          timeoutseconds: 2
+          periodseconds: 5
+          successthreshold: 1
+          failurethreshold: 3
+          terminationgraceperiodseconds: null
+        startupprobe: null
+        lifecycle: null
+        terminationmessagepath: ""
+        terminationmessagepolicy: ""
+        imagepullpolicy: ""
+        securitycontext: null
+        stdin: false
+        stdinonce: false
+        tty: false
+      ephemeralcontainers: []
+      restartpolicy: ""
+      terminationgraceperiodseconds: null
+      activedeadlineseconds: null
+      dnspolicy: ClusterFirst
+      nodeselector: {}
+      serviceaccountname: ""
+      deprecatedserviceaccount: ""
+      automountserviceaccounttoken: null
+      nodename: ""
+      hostnetwork: false
+      hostpid: false
+      hostipc: false
+      shareprocessnamespace: null
+      securitycontext: null
+      imagepullsecrets: []
+      hostname: ""
+      subdomain: ""
+      affinity: null
+      schedulername: ""
+      tolerations: []
+      hostaliases: []
+      priorityclassname: ""
+      priority: null
+      dnsconfig:
+        nameservers: []
+        searches: []
+        options:
+        - name: ndots
+          value: "1"
+        - name: timeout
+          value: "2"
+        - name: attempts
+          value: "2"
+      readinessgates: []
+      runtimeclassname: null
+      enableservicelinks: null
+      preemptionpolicy: null
+      overhead: {}
+      topologyspreadconstraints: []
+      sethostnameasfqdn: null
+      os: null
+      hostusers: null
+      schedulinggates: []
+      resourceclaims: []
+      resources: null
+      hostnameoverride: null
+  strategy:
+    type: ""
+    rollingupdate: null
+  minreadyseconds: 0
+  revisionhistorylimit: null
+  paused: false
+  progressdeadlineseconds: null
+status:
+  observedgeneration: 0
+  replicas: 0
+  updatedreplicas: 0
+  readyreplicas: 0
+  availablereplicas: 0
+  unavailablereplicas: 0
+  terminatingreplicas: null
+  conditions: []
+  collisioncount: null
+

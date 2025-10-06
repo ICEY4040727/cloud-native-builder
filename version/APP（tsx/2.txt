@@ -1,0 +1,450 @@
+import React, { useState, useCallback } from "react";
+import {
+  ReactFlow,
+  useNodesState,
+  useEdgesState,
+  addEdge,
+  Background,
+  Controls,
+  MiniMap,
+  Connection,
+  Edge,
+  Node,
+} from "@xyflow/react";
+import {
+  Button,
+  Card,
+  Modal,
+  message,
+  Form,
+  Input,
+  Select,
+  InputNumber,
+  Tag,
+  Alert,
+  Steps,
+} from "antd";
+import "antd/dist/reset.css";
+import "@xyflow/react/dist/style.css";
+import "./App.css";
+import { RESOURCE_SCHEMAS } from "./types/resourceSchemas";
+
+// ==== 修复：正确的类型定义 ====
+interface FlowNodeData {
+  type: string;
+  name: string;
+  [key: string]: any;
+}
+
+// 修复：使用React Flow的Node类型，但扩展data属性
+type FlowNode = Node<FlowNodeData>;
+
+const initialNodes: FlowNode[] = [];
+const initialEdges: Edge[] = [];
+
+// 动态字段渲染函数
+const renderFormField = (field: any) => {
+  switch (field.type) {
+    case "text":
+      return <Input placeholder={field.placeholder} allowClear />;
+    case "number":
+      return (
+        <InputNumber
+          min={1}
+          max={field.name === "port" ? 65535 : 100}
+          style={{ width: "100%" }}
+          placeholder={field.placeholder}
+        />
+      );
+    case "select":
+      return (
+        <Select placeholder={`请选择${field.label}`}>
+          {field.options?.map((opt: any) => (
+            <Select.Option key={opt.value} value={opt.value}>
+              {opt.label}
+            </Select.Option>
+          ))}
+        </Select>
+      );
+    default:
+      return <Input placeholder={field.placeholder} />;
+  }
+};
+
+// 通用节点渲染组件
+const GenericNode = ({ data }: { data: FlowNodeData }) => (
+  <Card
+    title={`${data.type}: ${data.name}`}
+    size="small"
+    style={{
+      width: 220,
+      border: "2px solid #722ed1",
+      backgroundColor: "#f9f0ff",
+    }}
+  >
+    {Object.entries(data)
+      .filter(([key, value]) => key !== "type" && key !== "name" && value)
+      .map(([key, value]) => (
+        <p key={key} style={{ margin: "2px 0", fontSize: "12px" }}>
+          <strong>{key}:</strong> {String(value)}
+        </p>
+      ))}
+  </Card>
+);
+
+// 自定义节点类型
+const nodeTypes = {
+  deployment: ({ data }: { data: FlowNodeData }) => (
+    <Card
+      title={`Deployment: ${data.name}`}
+      size="small"
+      style={{
+        width: 200,
+        border: "2px solid #1890ff",
+        backgroundColor: "#f0f8ff",
+      }}
+    >
+      <p>
+        <strong>Image:</strong> {data.image}
+      </p>
+      <p>
+        <strong>Replicas:</strong> {data.replicas}
+      </p>
+      <p>
+        <strong>Port:</strong> {data.port}
+      </p>
+    </Card>
+  ),
+  service: ({ data }: { data: FlowNodeData }) => (
+    <Card
+      title={`Service: ${data.name}`}
+      size="small"
+      style={{
+        width: 180,
+        border: "2px solid #52c41a",
+        backgroundColor: "#f6ffed",
+      }}
+    >
+      <p>
+        <strong>Type:</strong> {data.type}
+      </p>
+      <p>
+        <strong>Port:</strong> {data.port}
+      </p>
+      <p>
+        <strong>Target:</strong> {data.targetPort}
+      </p>
+    </Card>
+  ),
+  configmap: GenericNode,
+};
+
+const FlowEditor: React.FC = () => {
+  // ==== 修复：使用正确的useNodesState调用 ====
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [currentNodeType, setCurrentNodeType] = useState("deployment");
+  const [yamlResult, setYamlResult] = useState<string>("");
+  const [isYamlModalVisible, setIsYamlModalVisible] = useState(false);
+  const [deploymentStatus, setDeploymentStatus] = useState<string>("pending");
+  const [form] = Form.useForm();
+
+  // ==== 修复：正确的onConnect函数 ====
+  const onConnect = useCallback(
+    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
+    [setEdges]
+  );
+
+  // 添加新节点
+  const addNode = useCallback(() => {
+    setIsModalVisible(true);
+  }, []);
+
+  // 处理资源类型变化
+  const handleResourceTypeChange = (value: string) => {
+    setCurrentNodeType(value);
+    form.resetFields();
+    form.setFieldsValue({ type: value });
+  };
+
+  // 处理添加节点表单提交
+  const handleAddNode = (values: any) => {
+    const { type, ...config } = values;
+
+    // ==== 修复：创建正确的节点结构 ====
+    const newNode: FlowNode = {
+      id: `${type}-${Date.now()}`,
+      type: type,
+      position: { x: Math.random() * 300, y: Math.random() * 300 },
+      data: {
+        type: RESOURCE_SCHEMAS[type]?.label || type,
+        name: values.name,
+        ...config,
+      },
+    };
+
+    setNodes((nds) => nds.concat(newNode));
+    setIsModalVisible(false);
+    form.resetFields();
+    message.success(`"${RESOURCE_SCHEMAS[type]?.label}"节点添加成功`);
+  };
+
+  // 生成复合YAML
+  const generateCompositeYAML = async () => {
+    if (nodes.length === 0) {
+      message.warning("请先在画布上添加节点");
+      return;
+    }
+
+    // 构建复合部署请求
+    const compositeRequest = {
+      applicationName: "frontend-app",
+      resources: nodes.map((node) => ({
+        id: node.id,
+        type: node.type,
+        name: node.data.name,
+        config: node.data,
+      })),
+      dependencies: edges.map((edge) => ({
+        from: edge.source,
+        to: edge.target,
+      })),
+    };
+
+    try {
+      const response = await fetch(
+        "http://localhost:8080/generate-composite-yaml",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(compositeRequest),
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.ok) {
+        setYamlResult(result.yaml);
+        setIsYamlModalVisible(true);
+        setDeploymentStatus("generated");
+        message.success("复合YAML生成成功！");
+      } else {
+        message.error(`生成失败: ${result.error}`);
+      }
+    } catch (error) {
+      message.error("网络请求失败，请确保后端服务已启动");
+    }
+  };
+
+  // 模拟部署验证
+  const simulateDeployment = async () => {
+    setDeploymentStatus("deploying");
+    message.info("开始部署应用...");
+
+    setTimeout(() => {
+      setDeploymentStatus("running");
+      message.success("应用部署成功！所有Pod状态为Running");
+    }, 2000);
+  };
+
+  // 获取当前资源类型的初始值
+  const getInitialValues = () => {
+    const initialValues: any = { type: currentNodeType };
+    const schema = RESOURCE_SCHEMAS[currentNodeType];
+    if (schema) {
+      schema.fields.forEach((field: any) => {
+        if (field.defaultValue !== undefined) {
+          initialValues[field.name] = field.defaultValue;
+        }
+      });
+    }
+    return initialValues;
+  };
+
+  return (
+    <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+      {/* 顶部工具栏 */}
+      <div
+        style={{
+          padding: "10px",
+          background: "#f0f2f5",
+          borderBottom: "1px solid #d9d9d9",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <div>
+          <Button type="primary" onClick={addNode} style={{ marginRight: 10 }}>
+            添加节点
+          </Button>
+          <Button
+            type="primary"
+            onClick={generateCompositeYAML}
+            style={{ marginRight: 10 }}
+          >
+            生成复合YAML
+          </Button>
+          <Button
+            type="primary"
+            onClick={simulateDeployment}
+            disabled={deploymentStatus !== "generated"}
+          >
+            模拟部署
+          </Button>
+        </div>
+
+        <div>
+          <Tag color="blue">节点数: {nodes.length}</Tag>
+          <Tag color="green">连接数: {edges.length}</Tag>
+          <Tag color="orange">
+            资源类型: {Object.keys(RESOURCE_SCHEMAS).length}种
+          </Tag>
+        </div>
+      </div>
+
+      {/* 部署状态指示器 */}
+      <Steps
+        current={
+          deploymentStatus === "pending"
+            ? 0
+            : deploymentStatus === "generated"
+            ? 1
+            : deploymentStatus === "deploying"
+            ? 2
+            : 3
+        }
+        items={[
+          { title: "设计", description: "拖拽节点配置" },
+          { title: "生成", description: "YAML就绪" },
+          { title: "部署", description: "应用部署中" },
+          { title: "运行", description: "部署成功" },
+        ]}
+        style={{ padding: "10px 20px", background: "#fff" }}
+      />
+
+      {/* 画布区域 */}
+      <div style={{ flex: 1 }}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          nodeTypes={nodeTypes}
+          fitView
+        >
+          <Background />
+          <Controls />
+          <MiniMap />
+        </ReactFlow>
+      </div>
+
+      {/* 添加节点模态框 */}
+      <Modal
+        title="添加Kubernetes资源"
+        open={isModalVisible}
+        width={600}
+        onCancel={() => {
+          setIsModalVisible(false);
+          form.resetFields();
+        }}
+        footer={null}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleAddNode}
+          initialValues={getInitialValues()}
+        >
+          <Form.Item
+            label="资源类型"
+            name="type"
+            rules={[{ required: true, message: "请选择资源类型" }]}
+          >
+            <Select onChange={handleResourceTypeChange}>
+              {Object.entries(RESOURCE_SCHEMAS).map(([key, schema]) => (
+                <Select.Option key={key} value={key}>
+                  {schema.label}
+                </Select.Option>
+              ))}
+            </Select>
+          </Form.Item>
+
+          {/* 动态表单字段 */}
+          {RESOURCE_SCHEMAS[currentNodeType]?.fields.map((field: any) => (
+            <Form.Item
+              key={field.name}
+              label={field.label}
+              name={field.name}
+              rules={[
+                {
+                  required: field.required,
+                  message: `请输入${field.label}`,
+                },
+              ]}
+              initialValue={field.defaultValue}
+            >
+              {renderFormField(field)}
+            </Form.Item>
+          ))}
+
+          <Form.Item>
+            <Button type="primary" htmlType="submit" block>
+              添加{RESOURCE_SCHEMAS[currentNodeType]?.label || "节点"}
+            </Button>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 显示YAML结果模态框 */}
+      <Modal
+        title="生成的复合YAML文件"
+        open={isYamlModalVisible}
+        width={800}
+        onCancel={() => setIsYamlModalVisible(false)}
+        footer={[
+          <Button
+            key="copy"
+            onClick={() => {
+              navigator.clipboard.writeText(yamlResult);
+              message.success("YAML已复制到剪贴板");
+            }}
+          >
+            复制到剪贴板
+          </Button>,
+          <Button key="deploy" type="primary" onClick={simulateDeployment}>
+            模拟部署
+          </Button>,
+          <Button key="close" onClick={() => setIsYamlModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+      >
+        <Alert
+          message="部署顺序说明"
+          description="ConfigMap → Deployment → Service（根据依赖关系自动排序）"
+          type="info"
+          style={{ marginBottom: 16 }}
+        />
+        <pre
+          style={{
+            background: "#f5f5f5",
+            padding: "10px",
+            borderRadius: "4px",
+            maxHeight: "400px",
+            overflow: "auto",
+            fontSize: "12px",
+          }}
+        >
+          {yamlResult}
+        </pre>
+      </Modal>
+    </div>
+  );
+};
+
+export default FlowEditor;
